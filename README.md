@@ -32,6 +32,7 @@ docker compose exec -T backend python -m scripts.seed_demo
 地址用 `docker compose port gateway 80` 查，访问 `GET /health` 和 `GET /openapi.json`。 `POST /auth/login` 收 `username`、`password`；后续请求带 Bearer Token。默认账号 `admin`、`operator`、`viewer`，密码分别为 `admin-wangxu-demo`、`operator-wangxu-demo`、`viewer-wangxu-demo`。
 
 - `GET /banquets/DY-EVENING` 查看厅布置、巡查及开放状态。
+- `POST /banquets/{code}/announcements` 由管理员整批补录晚到公告，复核单据此生成不可变依据批次。
 - `POST /banquets/DY-EVENING/roster-editions` 录座次稿并携带其期望原版本。
 - 值班员走 `/banquets/{code}/placards`、`/placards/{code}/sightings` 和 `/placards/{code}/hall-reviews` 写牌和提交文本复核。
 - `GET /banquets/{code}/floor` 对比现状与当前稿，`POST /banquets/{code}/halls/{hall}/sweeps` 各自巡查，管理员用 `/banquets/{code}/opening` 签发。
@@ -49,7 +50,9 @@ docker compose exec -T backend python -m scripts.seed_demo
 
 ## 模型和实现
 
-将各厅历史布置公告及当前称谓向量化，使用字符 2 至 4 gram 和次线性词频的 TF-IDF。ComplementNB 按其他类别的特征计数估计类别倾向，返回各厅候选分数及训练摘要。每厅三条有效样例是最低要求。无已知词或头名分数低于 0.58 只保留候选列表。开放看实物位置与座次稿，并核对每厅当前巡查指纹。
+将各厅历史布置公告及当前称谓向量化，使用字符 2 至 4 gram 和次线性词频的 TF-IDF。历史公告常因晚到补录而严重偏向一厅，因此词频权重改为按每厅平均文档频率计算 idf，ComplementNB 也让每厅样本总权重相同：类别倾向只由文本内容决定，不再随某厅公告条数漂移。补录前后，同一张青玉厅迎宾/证婚牌的候选都应偏向青玉厅。每厅三条有效样例是最低要求。无已知词或头名分数低于 0.58 只保留候选列表。
+
+复核单与补录能同时提交。提交复核时按事件加事务级咨询锁，把当时的完整公告作为不可变**依据批次**（`review_batches`，含依据摘要、各厅条数、派生来源）落库；工单 `review_tickets` 一一指向该批次，工作进程只按该批次计算。补录必须整批提交，因此复核看到的是整批或完全不可见。当前公告不足每厅三条时，复核单改指最近一个完整批次并记为 `previous` 派生，仍保留一套完整依据。依据批次按摘要去重，按批号可查。开放看实物位置与座次稿，并核对每厅当前巡查指纹。
 
 `backend/domain/` 含宴席、座次、实物宴牌、巡查和开厅模块。 `backend/migrations/` 定义实体和复合外键，`backend/core/` 提供基础设施。当前牌位状态 `CardStatus` 见 `domain/contracts.py` 与 `domain/floor_state.py`。MIT License，见 [LICENSE](LICENSE)。
 

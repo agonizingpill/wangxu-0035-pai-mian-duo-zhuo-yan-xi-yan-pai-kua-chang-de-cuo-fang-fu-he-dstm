@@ -32,9 +32,11 @@ def perform_one() -> bool:
         if job is None:
             return False
 
+        payload = dict(job["payload"])
+        payload["job"] = job["id"]
         try:
             with conn.transaction():
-                result = Jsonb(run(conn, job["kind"], job["payload"]))
+                result = Jsonb(run(conn, job["kind"], payload))
                 conn.execute(
                     "UPDATE jobs SET status='succeeded', result=%s, completed_at=now() WHERE id=%s",
                     (result, job["id"]),

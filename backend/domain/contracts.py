@@ -58,3 +58,13 @@ class SweepInput(Input):
 class OpenInput(Input):
     edition: int = Field(gt=0)
     release_ref: Key
+
+
+class AnnouncementNote(Input):
+    reference: Key
+    hall: Key
+    dispatch_text: str = Field(min_length=4, max_length=400)
+
+
+class AnnouncementBatch(Input):
+    notes: list[AnnouncementNote] = Field(min_length=1, max_length=1000)

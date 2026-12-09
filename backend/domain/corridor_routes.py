@@ -3,10 +3,28 @@ from fastapi import APIRouter, Depends
 
 from core.access import allow
 from core.db import transaction
-from domain import corridor_reviews, hall_sweeps, placards
-from domain.contracts import PlacardInput, SightingInput, SweepInput
+from domain import announcements, corridor_reviews, hall_sweeps, placards
+from domain.contracts import AnnouncementBatch, PlacardInput, SightingInput, SweepInput
 
 router = APIRouter(tags=["临牌纠放与双厅巡查"])
+
+
+@router.post("/banquets/{code}/announcements", status_code=201)
+def import_announcements(code: str, body: AnnouncementBatch, actor=Depends(allow("admin"))):
+    with transaction() as conn:
+        return announcements.record(conn, code, body, actor["username"])
+
+
+@router.get("/banquets/{code}/review-batches")
+def review_batches(code: str, _actor=Depends(allow("admin"))):
+    with transaction() as conn:
+        return corridor_reviews.batches(conn, code)
+
+
+@router.get("/banquets/{code}/review-batches/{batch_id}")
+def review_batch(code: str, batch_id: int, _actor=Depends(allow())):
+    with transaction() as conn:
+        return corridor_reviews.batch(conn, code, batch_id)
 
 
 @router.post("/banquets/{code}/placards", status_code=201)
